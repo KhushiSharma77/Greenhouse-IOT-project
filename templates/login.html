@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% block title %}Login — GreenWatch{% endblock %}
+{% block content %}
+<style>
+  .auth-wrap {
+    min-height: calc(100vh - 60px);
+    display: flex; align-items: center; justify-content: center;
+    padding: 2rem;
+  }
+  .auth-card {
+    width: 100%; max-width: 420px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 2.5rem;
+  }
+  .auth-header { text-align: center; margin-bottom: 2rem; }
+  .auth-logo { font-size: 2.5rem; margin-bottom: 0.5rem; }
+  .auth-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.8rem; color: var(--text);
+  }
+  .auth-subtitle { color: var(--muted); font-size: 0.82rem; margin-top: 0.3rem; }
+  .auth-footer { text-align: center; margin-top: 1.5rem; font-size: 0.82rem; color: var(--muted); }
+  .auth-footer a { color: var(--green); text-decoration: none; }
+  .auth-footer a:hover { text-decoration: underline; }
+  .btn-block { width: 100%; justify-content: center; padding: 0.75rem; font-size: 0.9rem; }
+</style>
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div class="auth-header">
+      <div class="auth-logo">🌿</div>
+      <div class="auth-title">GreenWatch</div>
+      <div class="auth-subtitle">Smart Greenhouse Monitor</div>
+    </div>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for cat, msg in messages %}
+        <div class="flash {{ cat }}" style="margin-bottom:1rem">{{ msg }}</div>
+      {% endfor %}
+    {% endwith %}
+    <form method="POST">
+      <div class="form-group">
+        <label>Username</label>
+        <input type="text" name="username" placeholder="your_username" required autofocus>
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" name="password" placeholder="••••••••" required>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">Sign In →</button>
+    </form>
+    <div class="auth-footer">
+      No account? <a href="{{ url_for('register') }}">Create one</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

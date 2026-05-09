@@ -1,0 +1,171 @@
+{% extends 'base.html' %}
+{% block title %}Records — GreenWatch{% endblock %}
+
+{% block head %}
+<style>
+  .records-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;
+  }
+  .table-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); overflow: hidden;
+  }
+  .table-wrap { overflow-x: auto; }
+  .temp-hot   { color: var(--red); }
+  .temp-warm  { color: var(--amber); }
+  .temp-ok    { color: var(--green); }
+  .soil-dry   { color: var(--red); }
+  .soil-moist { color: var(--green); }
+  .soil-wet   { color: var(--blue); }
+  .alert-yes  { color: var(--red); }
+  .alert-no   { color: var(--green-dim); }
+
+  .pagination {
+    display: flex; gap: 0.4rem; justify-content: center;
+    align-items: center; padding: 1.2rem; flex-wrap: wrap;
+  }
+  .pagination a, .pagination span {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 36px; height: 36px; border-radius: 6px;
+    font-size: 0.8rem; text-decoration: none; transition: all 0.2s;
+  }
+  .pagination a { border: 1px solid var(--border); color: var(--muted); }
+  .pagination a:hover { border-color: var(--green-dim); color: var(--green); }
+  .pagination span { background: var(--green-dim); color: var(--text); border: 1px solid var(--green-dim); }
+
+  .stats-row {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.5rem;
+  }
+  @media(max-width:768px){ .stats-row{ grid-template-columns: 1fr 1fr; } }
+  .mini-stat {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 1rem;
+  }
+  .mini-stat-label { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing:.07em; }
+  .mini-stat-val { font-size: 1.4rem; margin-top: 0.3rem; }
+
+  .empty-state { text-align:center; padding:4rem; color:var(--muted); }
+  .empty-state .icon { font-size:3rem; margin-bottom:1rem; }
+
+  .filter-bar {
+    display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;
+    padding: 1rem 1.2rem; border-bottom: 1px solid var(--border);
+    font-size: 0.8rem; color: var(--muted);
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="records-header">
+  <h1 class="section-title" style="margin:0">Sensor Records</h1>
+  <a href="{{ url_for('dashboard') }}" class="btn btn-ghost">← Dashboard</a>
+</div>
+
+{% if pagination.total > 0 %}
+<!-- Summary stats from this page -->
+{% set recs = pagination.items %}
+<div class="stats-row">
+  <div class="mini-stat">
+    <div class="mini-stat-label">Total Records</div>
+    <div class="mini-stat-val" style="color:var(--text)">{{ pagination.total }}</div>
+  </div>
+  <div class="mini-stat">
+    <div class="mini-stat-label">Avg Temp</div>
+    <div class="mini-stat-val" style="color:var(--amber)">
+      {{ (recs | map(attribute='temperature') | sum / recs|length) | round(1) }}°C
+    </div>
+  </div>
+  <div class="mini-stat">
+    <div class="mini-stat-label">Avg Humidity</div>
+    <div class="mini-stat-val" style="color:var(--blue)">
+      {{ (recs | map(attribute='humidity') | sum / recs|length) | round(1) }}%
+    </div>
+  </div>
+  <div class="mini-stat">
+    <div class="mini-stat-label">Alerts (page)</div>
+    <div class="mini-stat-val" style="color:var(--red)">
+      {{ recs | selectattr('temp_alert') | list | length + recs | selectattr('soil_alert') | list | length }}
+    </div>
+  </div>
+</div>
+
+<div class="table-card">
+  <div class="filter-bar">
+    Page {{ pagination.page }} of {{ pagination.pages }} &nbsp;·&nbsp;
+    Showing {{ pagination.items | length }} of {{ pagination.total }} records
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Timestamp (UTC)</th>
+          <th>Temp (°C)</th>
+          <th>Humidity (%)</th>
+          <th>Soil Raw</th>
+          <th>Soil Status</th>
+          <th>Temp Alert</th>
+          <th>Soil Alert</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for rec in pagination.items %}
+        <tr>
+          <td style="color:var(--muted)">{{ rec.id }}</td>
+          <td>{{ rec.timestamp.strftime('%d %b %Y %H:%M:%S') }}</td>
+          <td class="{% if rec.temperature > 35 %}temp-hot{% elif rec.temperature > 28 %}temp-warm{% else %}temp-ok{% endif %}">
+            {{ rec.temperature }}
+          </td>
+          <td>{{ rec.humidity }}</td>
+          <td style="color:var(--muted)">{{ rec.soil_moisture }}</td>
+          <td class="{% if rec.soil_status == 'Dry' %}soil-dry{% elif rec.soil_status == 'Wet' %}soil-wet{% else %}soil-moist{% endif %}">
+            {{ rec.soil_status }}
+          </td>
+          <td class="{% if rec.temp_alert %}alert-yes{% else %}alert-no{% endif %}">
+            {% if rec.temp_alert %}⚠ Yes{% else %}—{% endif %}
+          </td>
+          <td class="{% if rec.soil_alert %}alert-yes{% else %}alert-no{% endif %}">
+            {% if rec.soil_alert %}⚠ Yes{% else %}—{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- PAGINATION -->
+  {% if pagination.pages > 1 %}
+  <div class="pagination">
+    {% if pagination.has_prev %}
+      <a href="{{ url_for('records', page=1) }}">«</a>
+      <a href="{{ url_for('records', page=pagination.prev_num) }}">‹</a>
+    {% endif %}
+
+    {% for p in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+      {% if p %}
+        {% if p == pagination.page %}
+          <span>{{ p }}</span>
+        {% else %}
+          <a href="{{ url_for('records', page=p) }}">{{ p }}</a>
+        {% endif %}
+      {% else %}
+        <span style="background:none;border:none;color:var(--muted)">…</span>
+      {% endif %}
+    {% endfor %}
+
+    {% if pagination.has_next %}
+      <a href="{{ url_for('records', page=pagination.next_num) }}">›</a>
+      <a href="{{ url_for('records', page=pagination.pages) }}">»</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+
+{% else %}
+<div class="empty-state">
+  <div class="icon">📭</div>
+  <div>No records yet. Your ESP8266 will populate this table once connected.</div>
+</div>
+{% endif %}
+{% endblock %}

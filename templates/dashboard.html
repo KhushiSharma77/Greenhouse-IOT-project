@@ -1,0 +1,242 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard — GreenWatch{% endblock %}
+
+{% block head %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  .dash-header {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    margin-bottom: 2rem; flex-wrap: wrap; gap: 1rem;
+  }
+  .welcome { font-size: 0.82rem; color: var(--muted); margin-bottom: 0.3rem; }
+  .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.5rem; }
+  @media(max-width:768px){ .stat-grid{ grid-template-columns: 1fr 1fr; } }
+
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 1.4rem;
+    position: relative; overflow: hidden;
+  }
+  .stat-card::before {
+    content: ''; position: absolute; top: 0; left: 0;
+    width: 3px; height: 100%;
+  }
+  .stat-card.temp::before  { background: var(--amber); }
+  .stat-card.hum::before   { background: var(--blue); }
+  .stat-card.soil::before  { background: var(--green); }
+  .stat-card.alert::before { background: var(--red); }
+
+  .stat-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+  .stat-val { font-size: 2.2rem; font-weight: 500; line-height: 1.1; margin: 0.3rem 0; }
+  .stat-val .unit { font-size: 1rem; color: var(--muted); }
+  .temp .stat-val  { color: var(--amber); }
+  .hum .stat-val   { color: var(--blue); }
+  .soil .stat-val  { color: var(--green); }
+
+  .chart-row { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; margin-bottom: 1.5rem; }
+  @media(max-width:768px){ .chart-row{ grid-template-columns: 1fr; } }
+
+  .chart-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 1.4rem;
+  }
+  .chart-card h3 {
+    font-family: 'Playfair Display', serif;
+    font-size: 0.95rem; color: var(--muted); margin-bottom: 1rem;
+    font-weight: 400;
+  }
+  .chart-wrap { position: relative; height: 200px; }
+
+  .api-section {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 1.4rem;
+  }
+  .api-section h3 {
+    font-family: 'Playfair Display', serif;
+    font-size: 0.95rem; color: var(--muted); margin-bottom: 1rem; font-weight: 400;
+  }
+  .api-row { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+  .copy-btn {
+    font-size: 0.75rem; padding: 0.4rem 0.8rem;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 6px; color: var(--muted); cursor: pointer;
+    font-family: 'DM Mono', monospace; transition: all 0.2s;
+  }
+  .copy-btn:hover { color: var(--green); border-color: var(--green-dim); }
+
+  .no-data {
+    text-align: center; padding: 3rem;
+    color: var(--muted); font-size: 0.9rem;
+  }
+  .no-data .icon { font-size: 3rem; margin-bottom: 1rem; }
+
+  .last-seen { font-size: 0.72rem; color: var(--muted); margin-top: 0.4rem; }
+  .alert-row {
+    display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dash-header">
+  <div>
+    <div class="welcome">Welcome back,</div>
+    <h1 class="section-title" style="margin-bottom:0">{{ session.username }}</h1>
+  </div>
+  <div style="display:flex;align-items:center;gap:0.5rem">
+    {% if latest %}
+      <span class="live-dot"></span>
+      <span style="font-size:0.78rem;color:var(--muted)">Live data</span>
+    {% endif %}
+    <a href="{{ url_for('records') }}" class="btn btn-ghost" style="font-size:0.78rem">View All Records →</a>
+  </div>
+</div>
+
+{% if latest %}
+<!-- STAT CARDS -->
+<div class="stat-grid">
+  <div class="stat-card temp">
+    <div class="stat-label">Temperature</div>
+    <div class="stat-val">{{ latest.temperature }}<span class="unit">°C</span></div>
+    {% if latest.temp_alert %}
+      <span class="badge badge-red">⚠ High Temp</span>
+    {% else %}
+      <span class="badge badge-green">✓ Normal</span>
+    {% endif %}
+  </div>
+  <div class="stat-card hum">
+    <div class="stat-label">Humidity</div>
+    <div class="stat-val">{{ latest.humidity }}<span class="unit">%</span></div>
+    <span class="badge badge-green">
+      {% if latest.humidity < 40 %}Low
+      {% elif latest.humidity > 70 %}High
+      {% else %}Optimal{% endif %}
+    </span>
+  </div>
+  <div class="stat-card soil">
+    <div class="stat-label">Soil Moisture</div>
+    <div class="stat-val">{{ latest.soil_moisture }}<span class="unit">/1023</span></div>
+    {% if latest.soil_alert %}
+      <span class="badge badge-red">🌵 Dry — Water Now!</span>
+    {% elif latest.soil_status == 'Wet' %}
+      <span class="badge badge-blue" style="background:#0e1320;color:var(--blue);border:1px solid #2a4070">💧 Wet</span>
+    {% else %}
+      <span class="badge badge-green">🌿 Moist</span>
+    {% endif %}
+  </div>
+  <div class="stat-card alert">
+    <div class="stat-label">Alerts Active</div>
+    <div class="stat-val" style="color:{% if latest.temp_alert or latest.soil_alert %}var(--red){% else %}var(--green){% endif %}">
+      {{ (1 if latest.temp_alert else 0) + (1 if latest.soil_alert else 0) }}
+    </div>
+    <div class="alert-row">
+      {% if latest.temp_alert %}<span class="badge badge-red">🌡 Temp</span>{% endif %}
+      {% if latest.soil_alert %}<span class="badge badge-amber">💧 Soil</span>{% endif %}
+      {% if not latest.temp_alert and not latest.soil_alert %}<span class="badge badge-green">All Clear</span>{% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- CHARTS -->
+{% if recent %}
+<div class="chart-row">
+  <div class="chart-card">
+    <h3>Temperature & Humidity — Last {{ recent|length }} Readings</h3>
+    <div class="chart-wrap">
+      <canvas id="lineChart"></canvas>
+    </div>
+  </div>
+  <div class="chart-card">
+    <h3>Soil Moisture Trend</h3>
+    <div class="chart-wrap">
+      <canvas id="soilChart"></canvas>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div style="font-size:0.78rem;color:var(--muted);margin-bottom:1.5rem">
+  Last updated: {{ latest.timestamp.strftime('%d %b %Y, %H:%M:%S') }} UTC
+</div>
+
+{% else %}
+<div class="no-data">
+  <div class="icon">🌱</div>
+  <div>No sensor data yet.</div>
+  <div style="margin-top:0.5rem;font-size:0.78rem">Upload your API key to the ESP8266 and it will start sending data.</div>
+</div>
+{% endif %}
+
+<!-- API KEY -->
+<div class="api-section">
+  <h3>🔑 Your ESP8266 API Key</h3>
+  <div class="api-row">
+    <div class="api-key-box" id="apiKey">{{ user.api_key }}</div>
+    <button class="copy-btn" onclick="copyKey()">Copy</button>
+  </div>
+  <div style="font-size:0.75rem;color:var(--muted);margin-top:0.75rem">
+    Use this key in your ESP8266 sketch. Send POST to <code style="color:var(--green)">/api/data</code>
+    with header <code style="color:var(--green)">X-API-Key: YOUR_KEY</code>.
+  </div>
+</div>
+
+{% if recent %}
+<script>
+  const labels = {{ recent | map(attribute='timestamp') | map('string') | list | tojson }};
+  const shortLabels = labels.map(l => l.slice(11,16));
+  const temps = {{ recent | map(attribute='temperature') | list | tojson }};
+  const hums  = {{ recent | map(attribute='humidity')    | list | tojson }};
+  const soils = {{ recent | map(attribute='soil_moisture') | list | tojson }};
+
+  const defaults = {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { labels: { color:'#6b8f6b', font:{ family:'DM Mono', size:11 } } } },
+    scales: {
+      x: { ticks: { color:'#4a6a4a', font:{size:10} }, grid:{ color:'#1a2a1a' } },
+      y: { ticks: { color:'#4a6a4a', font:{size:10} }, grid:{ color:'#1a2a1a' } }
+    }
+  };
+
+  new Chart(document.getElementById('lineChart'), {
+    type: 'line',
+    data: {
+      labels: shortLabels,
+      datasets: [
+        { label: 'Temp °C', data: temps, borderColor:'#fbbf24', backgroundColor:'rgba(251,191,36,.08)',
+          tension:.4, pointRadius:3, pointBackgroundColor:'#fbbf24' },
+        { label: 'Humidity %', data: hums, borderColor:'#60a5fa', backgroundColor:'rgba(96,165,250,.08)',
+          tension:.4, pointRadius:3, pointBackgroundColor:'#60a5fa' }
+      ]
+    },
+    options: { ...defaults }
+  });
+
+  new Chart(document.getElementById('soilChart'), {
+    type: 'bar',
+    data: {
+      labels: shortLabels,
+      datasets: [{
+        label: 'Soil Raw ADC', data: soils,
+        backgroundColor: soils.map(v => v > 700 ? 'rgba(248,113,113,.6)' : v > 400 ? 'rgba(251,191,36,.5)' : 'rgba(74,222,128,.5)'),
+        borderRadius: 4
+      }]
+    },
+    options: { ...defaults, scales: { ...defaults.scales, y:{ ...defaults.scales.y, min:0, max:1023 } } }
+  });
+</script>
+{% endif %}
+
+<script>
+  function copyKey() {
+    const key = document.getElementById('apiKey').textContent;
+    navigator.clipboard.writeText(key).then(() => {
+      const btn = document.querySelector('.copy-btn');
+      btn.textContent = 'Copied!';
+      setTimeout(() => btn.textContent = 'Copy', 2000);
+    });
+  }
+
+  // Auto-refresh every 30s
+  setTimeout(() => location.reload(), 30000);
+</script>
+{% endblock %}
